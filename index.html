@@ -100,8 +100,11 @@
   .favstar.on{color:#f59e0b;}
   .navsec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:10px 0 2px;padding-top:4px;}
   .navsec:first-child{margin-top:0;}
-  .navapp-row{font-size:12px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:6px;}
-  .navapp-sel{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 8px;font-size:13px;font-weight:600;cursor:pointer;}
+  .navapp-row{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;}
+  .navapp-row .navapp-slot{flex:1;}
+  .navapp-sel{width:100%;background:var(--panel);border:1.5px solid var(--accent);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px;}
+  .navapp-sel:hover{background-color:var(--panel2);}
+  .navapp-sel:focus{outline:none;box-shadow:0 0 0 3px rgba(56,189,248,.2);}
   .fav-btn{background:#f59e0b;color:#fff;border:1px solid #f59e0b;}
   .fav-btn:hover{opacity:.92;color:#fff;}
   .tabs{display:flex;gap:6px;margin-bottom:4px;}
@@ -207,7 +210,7 @@
       <div class="pop" id="favPop" style="left:0;width:340px;">
         <span class="close" data-close="favPop">&#10005;</span>
         <h2>&#9733; Favourites - tap to navigate</h2>
-        <div class="navapp-row">Open in: <span class="navapp-slot"></span></div>
+        <div class="navapp-row">&#128663; Navigate with <span class="navapp-slot"></span></div>
         <div id="favNavList" class="plist"></div>
       </div>
 
@@ -215,7 +218,7 @@
       <div class="pop" id="plantsPop" style="left:0;width:340px;">
         <span class="close" data-close="plantsPop">&#10005;</span>
         <h2>Plants - tap star to favourite</h2>
-        <div class="navapp-row">Open in: <span class="navapp-slot"></span></div>
+        <div class="navapp-row">&#128663; Navigate with <span class="navapp-slot"></span></div>
         <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin-bottom:8px;">
         <div id="plantsNavList" class="plist"></div>
       </div>
