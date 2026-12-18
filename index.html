@@ -107,6 +107,10 @@
   .navopt[data-app="waze"]{background:#33ccff;}
   .navopt[data-app="apple"]{background:#555;}
   .navopt.cancel{background:transparent;border:1px solid var(--line);color:var(--muted);margin-bottom:0;}
+  .navdef-chk{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);margin:2px 0 12px;cursor:pointer;}
+  .navdef-chk input{width:auto;cursor:pointer;accent-color:var(--accent);}
+  .defnav-row{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  #defNavSel{background:var(--bg);border:1.5px solid var(--accent);color:var(--text);border-radius:8px;padding:7px 10px;font-size:13px;font-weight:700;cursor:pointer;}
   .fav-btn{background:#f59e0b;color:#fff;border:1px solid #f59e0b;}
   .fav-btn:hover{opacity:.92;color:#fff;}
   .tabs{display:flex;gap:6px;margin-bottom:4px;}
@@ -186,6 +190,7 @@
           <button class="ghost" id="clearBtn">&#10227; Clear</button>
           <button class="plants-btn" id="plantsBtn">&#9873; Plants</button>
           <button class="ghost" id="allBtn">&#9783; All distances</button>
+          <button class="ghost" id="a2hsBtn" style="display:none;">&#128241; Add to Home Screen</button>
         </div>
       </div>
 
@@ -215,6 +220,7 @@
           <button class="navopt" data-app="google">Google Maps</button>
           <button class="navopt" data-app="waze">Waze</button>
           <button class="navopt" data-app="apple">Apple Maps</button>
+          <label class="navdef-chk"><input type="checkbox" id="navSetDefault"> Set as default (don't ask again)</label>
           <button class="navopt cancel" data-app="">Cancel</button>
         </div>
       </div>
@@ -232,6 +238,14 @@
         <h2>Plants - tap star to favourite</h2>
         <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin-bottom:8px;">
         <div id="plantsNavList" class="plist"></div>
+        <div class="defnav-row">Default navigation:
+          <select id="defNavSel">
+            <option value="">Ask every time</option>
+            <option value="google">Google Maps</option>
+            <option value="waze">Waze</option>
+            <option value="apple">Apple Maps</option>
+          </select>
+        </div>
       </div>
 
       <!-- stop picker popover -->
@@ -321,7 +335,22 @@ function applyTheme(t){ theme=t; if(t==="light") document.body.classList.add("li
 function toggleTheme(){ applyTheme(theme==="light"?"dark":"light"); }
 
 /* bootstrap */
-var BUILD_ID="20261218-192123";
+var BUILD_ID="20261218-192402";
+var deferredA2HS=null;
+window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredA2HS=e; var b=document.getElementById("a2hsBtn"); if(b) b.style.display="inline-flex"; });
+function isStandalone(){ return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone===true; }
+function setupA2HS(){
+  var b=document.getElementById("a2hsBtn"); if(!b) return;
+  if(isStandalone()){ b.style.display="none"; return; }
+  var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);
+  var isMobile=isIOS || /Android/i.test(navigator.userAgent);
+  if(isMobile && !deferredA2HS) b.style.display="inline-flex"; // show on mobile for manual instructions
+  b.addEventListener("click", function(){
+    if(deferredA2HS){ deferredA2HS.prompt(); deferredA2HS.userChoice.then(function(){ deferredA2HS=null; b.style.display="none"; }); return; }
+    if(isIOS){ alert("To add to Home Screen:\n\n1. Tap the Share button (square with an up arrow) at the bottom of Safari.\n2. Scroll down and tap \"Add to Home Screen\".\n3. Tap Add."); }
+    else { alert("To add to Home Screen:\n\n1. Tap the menu (three dots) in your browser.\n2. Tap \"Add to Home screen\" (or \"Install app\").\n3. Confirm."); }
+  });
+}
 function checkForUpdate(){
   try{
     var base=location.href.split("?")[0].split("#")[0];
@@ -354,9 +383,24 @@ function navUrl(lat,lng,app){
   if(app==="apple") return "https://maps.apple.com/?daddr="+lat+","+lng+"&dirflg=d";
   return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+lat+","+lng;
 }
+var DEFNAV_KEY="ov_defnav", defNav="";
+function loadDefNav(){ try{ defNav=localStorage.getItem(DEFNAV_KEY)||""; }catch(e){ defNav=""; } }
+function setDefNav(v){ defNav=v||""; try{ localStorage.setItem(DEFNAV_KEY, defNav); }catch(e){} var s=document.getElementById("defNavSel"); if(s) s.value=defNav; }
 var navPending=null;
-function askNav(lat,lng){ navPending={lat:lat,lng:lng}; document.getElementById("navChooser").style.display="flex"; }
-function chooseNav(app){ document.getElementById("navChooser").style.display="none"; if(app && navPending){ openNav(navUrl(navPending.lat,navPending.lng,app)); } navPending=null; }
+function askNav(lat,lng){
+  if(defNav){ openNav(navUrl(lat,lng,defNav)); return; }
+  navPending={lat:lat,lng:lng};
+  var chk=document.getElementById("navSetDefault"); if(chk) chk.checked=false;
+  document.getElementById("navChooser").style.display="flex";
+}
+function chooseNav(app){
+  document.getElementById("navChooser").style.display="none";
+  if(app && navPending){
+    var chk=document.getElementById("navSetDefault"); if(chk && chk.checked) setDefNav(app);
+    openNav(navUrl(navPending.lat,navPending.lng,app));
+  }
+  navPending=null;
+}
 function plantRowHtml(p){
   var star=isFav(p.approval);
   return '<div class="loc-row">'+
@@ -392,9 +436,11 @@ function renderPlantsNav(filter){
 
 /* map init */
 window.initMap=function(){
-  loadState(); loadPlants(); loadFavs();
+  loadState(); loadPlants(); loadFavs(); loadDefNav();
   Array.prototype.forEach.call(document.querySelectorAll("#navChooser .navopt"), function(b){ b.addEventListener("click", function(){ chooseNav(b.getAttribute("data-app")); }); });
   document.getElementById("navChooser").addEventListener("click", function(e){ if(e.target===this) chooseNav(""); });
+  var dns=document.getElementById("defNavSel"); if(dns){ dns.value=defNav; dns.addEventListener("change", function(){ setDefNav(this.value); }); }
+  setupA2HS();
   document.getElementById("app").style.display="flex";
   applyTheme(theme);
   document.getElementById("returnHome").checked=(state._returnHome!==false);
@@ -418,7 +464,7 @@ window.initMap=function(){
   document.getElementById("adminToggle").addEventListener("click", toggleAdmin);
   document.getElementById("clrHomeBtn").addEventListener("click", clearHome);
   document.getElementById("clrBaseBtn").addEventListener("click", clearBase);
-  document.getElementById("basePlantBtn").addEventListener("click", function(){ if(togglePop("basePop")){ var i=document.getElementById("basePick"); i.value=""; i.focus(); } });
+  document.getElementById("basePlantBtn").addEventListener("click", function(){ if(togglePop("basePop")){ document.getElementById("basePick").value=""; } });
   document.getElementById("addStopBtn").addEventListener("click", function(){ if(togglePop("stopPop")){ document.getElementById("stopPick").value=""; document.getElementById("stopList").style.display="none"; } });
   document.getElementById("savePlantBtn").addEventListener("click", savePlant);
   document.getElementById("genCodeBtn").addEventListener("click", genDeployCode);
@@ -626,7 +672,7 @@ function shortestRoute(origin, dest){
 function calculate(){
   if(!state.home){ alert("Set Home first."); return; }
   if(!state.base){ alert("Set the Base place (your normal commute)."); return; }
-  if(state.stops.length<1){ var i=document.getElementById("stopPick"); document.getElementById("stopPop").style.display="block"; i.focus(); alert("Add at least one stop."); return; }
+  if(state.stops.length<1){ document.getElementById("stopPop").style.display="block"; alert("Add at least one stop."); return; }
   var returnHome=document.getElementById("returnHome").checked; var MI=1609.344;
   var pts=[state.home]; state.stops.forEach(function(s){ pts.push(s); }); if(returnHome) pts.push(state.home);
   var names=["Home"]; state.stops.forEach(function(s){ names.push(s.name); }); if(returnHome) names.push("Home");
