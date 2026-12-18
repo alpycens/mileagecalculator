@@ -100,11 +100,13 @@
   .favstar.on{color:#f59e0b;}
   .navsec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:10px 0 2px;padding-top:4px;}
   .navsec:first-child{margin-top:0;}
-  .navapp-row{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;}
-  .navapp-row .navapp-slot{flex:1;}
-  .navapp-sel{width:100%;background:var(--panel);border:1.5px solid var(--accent);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px;}
-  .navapp-sel:hover{background-color:var(--panel2);}
-  .navapp-sel:focus{outline:none;box-shadow:0 0 0 3px rgba(56,189,248,.2);}
+  .navchooser{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;}
+  .navchooser-box{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.5);padding:16px;width:260px;max-width:100%;}
+  .navchooser-title{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:12px;text-align:center;}
+  .navopt{display:block;width:100%;margin-bottom:9px;padding:13px;font-size:15px;border-radius:10px;background:var(--accent);color:#fff;border:none;}
+  .navopt[data-app="waze"]{background:#33ccff;}
+  .navopt[data-app="apple"]{background:#555;}
+  .navopt.cancel{background:transparent;border:1px solid var(--line);color:var(--muted);margin-bottom:0;}
   .fav-btn{background:#f59e0b;color:#fff;border:1px solid #f59e0b;}
   .fav-btn:hover{opacity:.92;color:#fff;}
   .tabs{display:flex;gap:6px;margin-bottom:4px;}
@@ -206,11 +208,21 @@
         <button class="ghost small wide" id="allCopyBtn" style="margin-top:8px;">Copy list</button>
       </div>
 
+      <!-- nav app chooser -->
+      <div id="navChooser" class="navchooser" style="display:none;">
+        <div class="navchooser-box">
+          <div class="navchooser-title">Start route with</div>
+          <button class="navopt" data-app="google">Google Maps</button>
+          <button class="navopt" data-app="waze">Waze</button>
+          <button class="navopt" data-app="apple">Apple Maps</button>
+          <button class="navopt cancel" data-app="">Cancel</button>
+        </div>
+      </div>
+
       <!-- favourites popover -->
       <div class="pop" id="favPop" style="left:0;width:340px;">
         <span class="close" data-close="favPop">&#10005;</span>
         <h2>&#9733; Favourites - tap to navigate</h2>
-        <div class="navapp-row">&#128663; Navigate with <span class="navapp-slot"></span></div>
         <div id="favNavList" class="plist"></div>
       </div>
 
@@ -218,7 +230,6 @@
       <div class="pop" id="plantsPop" style="left:0;width:340px;">
         <span class="close" data-close="plantsPop">&#10005;</span>
         <h2>Plants - tap star to favourite</h2>
-        <div class="navapp-row">&#128663; Navigate with <span class="navapp-slot"></span></div>
         <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin-bottom:8px;">
         <div id="plantsNavList" class="plist"></div>
       </div>
@@ -310,7 +321,18 @@ function applyTheme(t){ theme=t; if(t==="light") document.body.classList.add("li
 function toggleTheme(){ applyTheme(theme==="light"?"dark":"light"); }
 
 /* bootstrap */
+var BUILD_ID="20261218-192123";
+function checkForUpdate(){
+  try{
+    var base=location.href.split("?")[0].split("#")[0];
+    fetch(base+"?cb="+Date.now(), {cache:"no-store"}).then(function(r){ return r.text(); }).then(function(txt){
+      var m=txt.match(/BUILD_ID="([^"]+)"/);
+      if(m && m[1]!==BUILD_ID){ location.replace(base+"?v="+encodeURIComponent(m[1])); }
+    }).catch(function(){});
+  }catch(e){}
+}
 function boot(){ try{ theme=localStorage.getItem(THEME_KEY)||"dark"; }catch(e){ theme="dark"; } if(theme==="light") document.body.classList.add("light");
+  checkForUpdate();
   var s=document.createElement("script"); s.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(GOOGLE_MAPS_API_KEY)+"&libraries=places&callback=initMap&v=weekly"; s.async=true; s.onerror=function(){ alert("Google Maps could not load. Check the API key and enabled APIs."); }; document.head.appendChild(s); }
 
 /* coordinate parsing */
@@ -326,17 +348,15 @@ function parseCoordinates(str){ if(!str) return null; var s=str.trim();
 /* popovers */
 function closePops(except){ ["basePop","stopPop","resultPop","adminPop","plantsPop","allPop","favPop"].forEach(function(id){ if(id!==except) document.getElementById(id).style.display="none"; }); }
 function togglePop(id){ var el=document.getElementById(id); var open=el.style.display==="block"; closePops(); el.style.display=open?"none":"block"; return !open; }
-var NAVAPP_KEY="ov_navapp", navApp="google";
-function loadNavApp(){ try{ navApp=localStorage.getItem(NAVAPP_KEY)||"google"; }catch(e){ navApp="google"; } }
-function setNavApp(v){ navApp=v; try{ localStorage.setItem(NAVAPP_KEY,v); }catch(e){} Array.prototype.forEach.call(document.querySelectorAll(".navapp-sel"), function(s){ s.value=v; }); }
 function openNav(u){ window.open(u,"_blank"); }
-function gDest(lat,lng){
-  if(navApp==="waze") return "https://waze.com/ul?ll="+lat+","+lng+"&navigate=yes";
-  if(navApp==="apple") return "https://maps.apple.com/?daddr="+lat+","+lng+"&dirflg=d";
+function navUrl(lat,lng,app){
+  if(app==="waze") return "https://waze.com/ul?ll="+lat+","+lng+"&navigate=yes";
+  if(app==="apple") return "https://maps.apple.com/?daddr="+lat+","+lng+"&dirflg=d";
   return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+lat+","+lng;
 }
-function navAppSelectHtml(){ return '<select class="navapp-sel"><option value="google">Google Maps</option><option value="waze">Waze</option><option value="apple">Apple Maps</option></select>'; }
-function wireNavAppSelects(root){ (root||document).querySelectorAll(".navapp-sel").forEach(function(s){ s.value=navApp; s.addEventListener("change", function(){ setNavApp(this.value); }); }); }
+var navPending=null;
+function askNav(lat,lng){ navPending={lat:lat,lng:lng}; document.getElementById("navChooser").style.display="flex"; }
+function chooseNav(app){ document.getElementById("navChooser").style.display="none"; if(app && navPending){ openNav(navUrl(navPending.lat,navPending.lng,app)); } navPending=null; }
 function plantRowHtml(p){
   var star=isFav(p.approval);
   return '<div class="loc-row">'+
@@ -345,7 +365,7 @@ function plantRowHtml(p){
     '<button class="ghost small" data-g="'+p.lat+','+p.lng+'">Start route</button></div>';
 }
 function wirePlantsNav(el, redrawFilter){
-  el.querySelectorAll("[data-g]").forEach(function(x){ x.addEventListener("click", function(){ var c=x.getAttribute("data-g").split(","); openNav(gDest(c[0],c[1])); }); });
+  el.querySelectorAll("[data-g]").forEach(function(x){ x.addEventListener("click", function(){ var c=x.getAttribute("data-g").split(","); askNav(c[0],c[1]); }); });
   el.querySelectorAll("[data-fav]").forEach(function(x){ x.addEventListener("click", function(){ toggleFav(x.getAttribute("data-fav")); renderPlantsNav(redrawFilter); }); });
 }
 function renderFavNav(){
@@ -353,7 +373,7 @@ function renderFavNav(){
   var favList=effectivePlants().slice().filter(function(p){ return isFav(p.approval); }).sort(function(a,b){ return String(a.approval).localeCompare(String(b.approval),undefined,{numeric:true}); });
   if(favList.length===0){ el.innerHTML='<p class="hint">No favourites yet. Open Plants and tap the star next to a plant to add it here.</p>'; return; }
   el.innerHTML=favList.map(plantRowHtml).join("");
-  el.querySelectorAll("[data-g]").forEach(function(x){ x.addEventListener("click", function(){ var c=x.getAttribute("data-g").split(","); openNav(gDest(c[0],c[1])); }); });
+  el.querySelectorAll("[data-g]").forEach(function(x){ x.addEventListener("click", function(){ var c=x.getAttribute("data-g").split(","); askNav(c[0],c[1]); }); });
   el.querySelectorAll("[data-fav]").forEach(function(x){ x.addEventListener("click", function(){ toggleFav(x.getAttribute("data-fav")); renderFavNav(); }); });
 }
 function renderPlantsNav(filter){
@@ -372,9 +392,9 @@ function renderPlantsNav(filter){
 
 /* map init */
 window.initMap=function(){
-  loadState(); loadPlants(); loadFavs(); loadNavApp();
-  Array.prototype.forEach.call(document.querySelectorAll(".navapp-slot"), function(s){ s.innerHTML=navAppSelectHtml(); });
-  wireNavAppSelects(document);
+  loadState(); loadPlants(); loadFavs();
+  Array.prototype.forEach.call(document.querySelectorAll("#navChooser .navopt"), function(b){ b.addEventListener("click", function(){ chooseNav(b.getAttribute("data-app")); }); });
+  document.getElementById("navChooser").addEventListener("click", function(e){ if(e.target===this) chooseNav(""); });
   document.getElementById("app").style.display="flex";
   applyTheme(theme);
   document.getElementById("returnHome").checked=(state._returnHome!==false);
@@ -472,7 +492,7 @@ function openPlantInfo(p, marker){
   var b1=document.createElement("button"); b1.textContent="Set as base"; b1.style.cssText="cursor:pointer;border:none;border-radius:6px;padding:7px 9px;font-size:12px;font-weight:600;color:#fff;background:#ef4444;margin:0 6px 6px 0"; b1.onclick=function(){ pickBasePlant(p.approval); if(infoWin) infoWin.close(); };
   var b2=document.createElement("button"); b2.textContent="Add as stop"; b2.style.cssText="cursor:pointer;border:none;border-radius:6px;padding:7px 9px;font-size:12px;font-weight:600;color:#fff;background:#22c55e"; b2.onclick=function(){ addStop(p.approval); if(infoWin) infoWin.close(); };
   var nav=document.createElement("div"); nav.style.cssText="margin-top:8px;border-top:1px solid #ddd;padding-top:8px;";
-  var b3=document.createElement("button"); b3.textContent="Start route"; b3.style.cssText="cursor:pointer;border:none;border-radius:6px;padding:7px 9px;font-size:12px;font-weight:600;color:#fff;background:#4285F4"; b3.onclick=function(){ openNav(gDest(p.lat,p.lng)); };
+  var b3=document.createElement("button"); b3.textContent="Start route"; b3.style.cssText="cursor:pointer;border:none;border-radius:6px;padding:7px 9px;font-size:12px;font-weight:600;color:#fff;background:#4285F4"; b3.onclick=function(){ if(infoWin) infoWin.close(); askNav(p.lat,p.lng); };
   nav.appendChild(b3);
   div.appendChild(head); div.appendChild(sub); div.appendChild(b1); div.appendChild(b2); div.appendChild(nav);
   infoWin.setContent(div); infoWin.open(map, marker);
