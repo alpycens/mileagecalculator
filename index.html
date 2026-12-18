@@ -100,6 +100,8 @@
   .favstar.on{color:#f59e0b;}
   .navsec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:10px 0 2px;padding-top:4px;}
   .navsec:first-child{margin-top:0;}
+  .fav-btn{background:#f59e0b;color:#fff;border:1px solid #f59e0b;}
+  .fav-btn:hover{opacity:.92;color:#fff;}
   .tabs{display:flex;gap:6px;margin-bottom:4px;}
   .tabs .tab{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px 6px;font-size:13px;font-weight:600;}
   .tabs .tab.active{background:var(--accent);border-color:var(--accent);color:#fff;}
@@ -173,6 +175,7 @@
         <div class="tb-actions">
           <label class="ret-toggle"><input type="checkbox" id="returnHome" checked> Return</label>
           <button class="calc" id="calcBtn">&#9654; Calculate</button>
+          <button class="fav-btn" id="favBtn">&#9733; Favourites</button>
           <button class="ghost" id="clearBtn">&#10227; Clear</button>
           <button class="plants-btn" id="plantsBtn">&#9873; Plants</button>
           <button class="ghost" id="allBtn">&#9783; All distances</button>
@@ -198,15 +201,18 @@
         <button class="ghost small wide" id="allCopyBtn" style="margin-top:8px;">Copy list</button>
       </div>
 
+      <!-- favourites popover -->
+      <div class="pop" id="favPop" style="left:0;width:340px;">
+        <span class="close" data-close="favPop">&#10005;</span>
+        <h2>&#9733; Favourites - tap to navigate</h2>
+        <div id="favNavList" class="plist"></div>
+      </div>
+
       <!-- plants navigation popover -->
       <div class="pop" id="plantsPop" style="left:0;width:340px;">
         <span class="close" data-close="plantsPop">&#10005;</span>
-        <h2>Plants - tap to navigate</h2>
-        <div class="tabs">
-          <button class="tab active" data-tab="fav">&#9733; Favourites</button>
-          <button class="tab" data-tab="all">All plants</button>
-        </div>
-        <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin:8px 0;display:none;">
+        <h2>Plants - tap star to favourite</h2>
+        <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin-bottom:8px;">
         <div id="plantsNavList" class="plist"></div>
       </div>
 
@@ -311,7 +317,7 @@ function parseCoordinates(str){ if(!str) return null; var s=str.trim();
 }
 
 /* popovers */
-function closePops(except){ ["basePop","stopPop","resultPop","adminPop","plantsPop","allPop"].forEach(function(id){ if(id!==except) document.getElementById(id).style.display="none"; }); }
+function closePops(except){ ["basePop","stopPop","resultPop","adminPop","plantsPop","allPop","favPop"].forEach(function(id){ if(id!==except) document.getElementById(id).style.display="none"; }); }
 function togglePop(id){ var el=document.getElementById(id); var open=el.style.display==="block"; closePops(); el.style.display=open?"none":"block"; return !open; }
 function openNav(u){ window.open(u,"_blank"); }
 function gDest(lat,lng){ return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+lat+","+lng; }
@@ -326,26 +332,25 @@ function wirePlantsNav(el, redrawFilter){
   el.querySelectorAll("[data-g]").forEach(function(x){ x.addEventListener("click", function(){ var c=x.getAttribute("data-g").split(","); openNav(gDest(c[0],c[1])); }); });
   el.querySelectorAll("[data-fav]").forEach(function(x){ x.addEventListener("click", function(){ toggleFav(x.getAttribute("data-fav")); renderPlantsNav(redrawFilter); }); });
 }
-var plantsTab="fav";
-function setPlantsTab(t){
-  plantsTab=t;
-  Array.prototype.forEach.call(document.querySelectorAll("#plantsPop .tab"), function(b){ b.classList.toggle("active", b.getAttribute("data-tab")===t); });
-  document.getElementById("plantsSearch").style.display = (t==="all") ? "block" : "none";
-  renderPlantsNav(t==="all" ? document.getElementById("plantsSearch").value.trim() : "");
+function renderFavNav(){
+  var el=document.getElementById("favNavList");
+  var favList=effectivePlants().slice().filter(function(p){ return isFav(p.approval); }).sort(function(a,b){ return String(a.approval).localeCompare(String(b.approval),undefined,{numeric:true}); });
+  if(favList.length===0){ el.innerHTML='<p class="hint">No favourites yet. Open Plants and tap the star next to a plant to add it here.</p>'; return; }
+  el.innerHTML=favList.map(plantRowHtml).join("");
+  el.querySelectorAll("[data-g]").forEach(function(x){ x.addEventListener("click", function(){ var c=x.getAttribute("data-g").split(","); openNav(gDest(c[0],c[1])); }); });
+  el.querySelectorAll("[data-fav]").forEach(function(x){ x.addEventListener("click", function(){ toggleFav(x.getAttribute("data-fav")); renderFavNav(); }); });
 }
 function renderPlantsNav(filter){
   var el=document.getElementById("plantsNavList");
   var all=effectivePlants().slice().sort(function(a,b){ return String(a.approval).localeCompare(String(b.approval),undefined,{numeric:true}); });
-  if(plantsTab==="fav"){
-    var favList=all.filter(function(p){ return isFav(p.approval); });
-    if(favList.length===0){ el.innerHTML='<p class="hint">No favourites yet. Open the All plants tab and tap the star next to a plant to add it here.</p>'; return; }
-    el.innerHTML=favList.map(plantRowHtml).join("");
-    wirePlantsNav(el, "");
-    return;
-  }
   if(filter){ var f=filter.toLowerCase(); all=all.filter(function(p){ return String(p.approval).toLowerCase().indexOf(f)>=0 || (p.name||"").toLowerCase().indexOf(f)>=0; }); }
   if(all.length===0){ el.innerHTML='<p class="hint">No matching plants.</p>'; return; }
-  el.innerHTML=all.map(plantRowHtml).join("");
+  var favList=all.filter(function(p){ return isFav(p.approval); });
+  var rest=all.filter(function(p){ return !isFav(p.approval); });
+  var html="";
+  if(!filter && favList.length){ html+='<div class="navsec">&#9733; Favourites</div>'+favList.map(plantRowHtml).join("")+'<div class="navsec">All plants</div>'+rest.map(plantRowHtml).join(""); }
+  else { html+=all.map(plantRowHtml).join(""); }
+  el.innerHTML=html;
   wirePlantsNav(el, filter);
 }
 
@@ -383,9 +388,9 @@ window.initMap=function(){
   document.getElementById("clearLocalBtn").addEventListener("click", clearLocal);
   document.getElementById("calcBtn").addEventListener("click", calculate);
   document.getElementById("clearBtn").addEventListener("click", clearJourney);
-  document.getElementById("plantsBtn").addEventListener("click", function(){ if(togglePop("plantsPop")){ document.getElementById("plantsSearch").value=""; setPlantsTab("fav"); } });
+  document.getElementById("plantsBtn").addEventListener("click", function(){ if(togglePop("plantsPop")){ document.getElementById("plantsSearch").value=""; renderPlantsNav(""); } });
   document.getElementById("plantsSearch").addEventListener("input", function(){ renderPlantsNav(this.value.trim()); });
-  Array.prototype.forEach.call(document.querySelectorAll("#plantsPop .tab"), function(b){ b.addEventListener("click", function(){ setPlantsTab(b.getAttribute("data-tab")); }); });
+  document.getElementById("favBtn").addEventListener("click", function(){ if(togglePop("favPop")) renderFavNav(); });
   document.getElementById("allBtn").addEventListener("click", function(){ if(togglePop("allPop")) computeAllPlants(); });
   document.getElementById("allCopyBtn").addEventListener("click", function(){ copyToClipboard(allText, this, "Copy list"); });
   document.getElementById("returnHome").addEventListener("change", saveState);
