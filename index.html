@@ -100,6 +100,8 @@
   .favstar.on{color:#f59e0b;}
   .navsec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:10px 0 2px;padding-top:4px;}
   .navsec:first-child{margin-top:0;}
+  .navapp-row{font-size:12px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+  .navapp-sel{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 8px;font-size:13px;font-weight:600;cursor:pointer;}
   .fav-btn{background:#f59e0b;color:#fff;border:1px solid #f59e0b;}
   .fav-btn:hover{opacity:.92;color:#fff;}
   .tabs{display:flex;gap:6px;margin-bottom:4px;}
@@ -205,6 +207,7 @@
       <div class="pop" id="favPop" style="left:0;width:340px;">
         <span class="close" data-close="favPop">&#10005;</span>
         <h2>&#9733; Favourites - tap to navigate</h2>
+        <div class="navapp-row">Open in: <span class="navapp-slot"></span></div>
         <div id="favNavList" class="plist"></div>
       </div>
 
@@ -212,6 +215,7 @@
       <div class="pop" id="plantsPop" style="left:0;width:340px;">
         <span class="close" data-close="plantsPop">&#10005;</span>
         <h2>Plants - tap star to favourite</h2>
+        <div class="navapp-row">Open in: <span class="navapp-slot"></span></div>
         <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin-bottom:8px;">
         <div id="plantsNavList" class="plist"></div>
       </div>
@@ -319,8 +323,17 @@ function parseCoordinates(str){ if(!str) return null; var s=str.trim();
 /* popovers */
 function closePops(except){ ["basePop","stopPop","resultPop","adminPop","plantsPop","allPop","favPop"].forEach(function(id){ if(id!==except) document.getElementById(id).style.display="none"; }); }
 function togglePop(id){ var el=document.getElementById(id); var open=el.style.display==="block"; closePops(); el.style.display=open?"none":"block"; return !open; }
+var NAVAPP_KEY="ov_navapp", navApp="google";
+function loadNavApp(){ try{ navApp=localStorage.getItem(NAVAPP_KEY)||"google"; }catch(e){ navApp="google"; } }
+function setNavApp(v){ navApp=v; try{ localStorage.setItem(NAVAPP_KEY,v); }catch(e){} Array.prototype.forEach.call(document.querySelectorAll(".navapp-sel"), function(s){ s.value=v; }); }
 function openNav(u){ window.open(u,"_blank"); }
-function gDest(lat,lng){ return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+lat+","+lng; }
+function gDest(lat,lng){
+  if(navApp==="waze") return "https://waze.com/ul?ll="+lat+","+lng+"&navigate=yes";
+  if(navApp==="apple") return "https://maps.apple.com/?daddr="+lat+","+lng+"&dirflg=d";
+  return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+lat+","+lng;
+}
+function navAppSelectHtml(){ return '<select class="navapp-sel"><option value="google">Google Maps</option><option value="waze">Waze</option><option value="apple">Apple Maps</option></select>'; }
+function wireNavAppSelects(root){ (root||document).querySelectorAll(".navapp-sel").forEach(function(s){ s.value=navApp; s.addEventListener("change", function(){ setNavApp(this.value); }); }); }
 function plantRowHtml(p){
   var star=isFav(p.approval);
   return '<div class="loc-row">'+
@@ -356,7 +369,9 @@ function renderPlantsNav(filter){
 
 /* map init */
 window.initMap=function(){
-  loadState(); loadPlants(); loadFavs();
+  loadState(); loadPlants(); loadFavs(); loadNavApp();
+  Array.prototype.forEach.call(document.querySelectorAll(".navapp-slot"), function(s){ s.innerHTML=navAppSelectHtml(); });
+  wireNavAppSelects(document);
   document.getElementById("app").style.display="flex";
   applyTheme(theme);
   document.getElementById("returnHome").checked=(state._returnHome!==false);
@@ -381,7 +396,7 @@ window.initMap=function(){
   document.getElementById("clrHomeBtn").addEventListener("click", clearHome);
   document.getElementById("clrBaseBtn").addEventListener("click", clearBase);
   document.getElementById("basePlantBtn").addEventListener("click", function(){ if(togglePop("basePop")){ var i=document.getElementById("basePick"); i.value=""; i.focus(); } });
-  document.getElementById("addStopBtn").addEventListener("click", function(){ if(togglePop("stopPop")){ var i=document.getElementById("stopPick"); i.value=""; i.focus(); document.getElementById("stopList").style.display="none"; } });
+  document.getElementById("addStopBtn").addEventListener("click", function(){ if(togglePop("stopPop")){ document.getElementById("stopPick").value=""; document.getElementById("stopList").style.display="none"; } });
   document.getElementById("savePlantBtn").addEventListener("click", savePlant);
   document.getElementById("genCodeBtn").addEventListener("click", genDeployCode);
   document.getElementById("copyCodeBtn").addEventListener("click", copyDeployCode);
