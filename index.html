@@ -100,6 +100,10 @@
   .favstar.on{color:#f59e0b;}
   .navsec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:10px 0 2px;padding-top:4px;}
   .navsec:first-child{margin-top:0;}
+  .tabs{display:flex;gap:6px;margin-bottom:4px;}
+  .tabs .tab{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px 6px;font-size:13px;font-weight:600;}
+  .tabs .tab.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .tabs .tab:hover{opacity:1;transform:none;}
   .loc-row span.addr{flex:1;color:var(--text);word-break:break-word;} .loc-row .clr{color:var(--muted);cursor:pointer;font-size:13px;padding:0 3px;} .loc-row .clr:hover{color:var(--danger);}
   .result-line{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px dashed var(--line);gap:8px;} .result-line b{font-weight:600;text-align:right;}
   .big{font-size:22px;font-weight:700;color:var(--accent2);}
@@ -198,7 +202,11 @@
       <div class="pop" id="plantsPop" style="left:0;width:340px;">
         <span class="close" data-close="plantsPop">&#10005;</span>
         <h2>Plants - tap to navigate</h2>
-        <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin-bottom:8px;">
+        <div class="tabs">
+          <button class="tab active" data-tab="fav">&#9733; Favourites</button>
+          <button class="tab" data-tab="all">All plants</button>
+        </div>
+        <input type="text" id="plantsSearch" autocomplete="off" placeholder="Search number or name..." style="margin:8px 0;display:none;">
         <div id="plantsNavList" class="plist"></div>
       </div>
 
@@ -318,17 +326,26 @@ function wirePlantsNav(el, redrawFilter){
   el.querySelectorAll("[data-g]").forEach(function(x){ x.addEventListener("click", function(){ var c=x.getAttribute("data-g").split(","); openNav(gDest(c[0],c[1])); }); });
   el.querySelectorAll("[data-fav]").forEach(function(x){ x.addEventListener("click", function(){ toggleFav(x.getAttribute("data-fav")); renderPlantsNav(redrawFilter); }); });
 }
+var plantsTab="fav";
+function setPlantsTab(t){
+  plantsTab=t;
+  Array.prototype.forEach.call(document.querySelectorAll("#plantsPop .tab"), function(b){ b.classList.toggle("active", b.getAttribute("data-tab")===t); });
+  document.getElementById("plantsSearch").style.display = (t==="all") ? "block" : "none";
+  renderPlantsNav(t==="all" ? document.getElementById("plantsSearch").value.trim() : "");
+}
 function renderPlantsNav(filter){
   var el=document.getElementById("plantsNavList");
   var all=effectivePlants().slice().sort(function(a,b){ return String(a.approval).localeCompare(String(b.approval),undefined,{numeric:true}); });
+  if(plantsTab==="fav"){
+    var favList=all.filter(function(p){ return isFav(p.approval); });
+    if(favList.length===0){ el.innerHTML='<p class="hint">No favourites yet. Open the All plants tab and tap the star next to a plant to add it here.</p>'; return; }
+    el.innerHTML=favList.map(plantRowHtml).join("");
+    wirePlantsNav(el, "");
+    return;
+  }
   if(filter){ var f=filter.toLowerCase(); all=all.filter(function(p){ return String(p.approval).toLowerCase().indexOf(f)>=0 || (p.name||"").toLowerCase().indexOf(f)>=0; }); }
   if(all.length===0){ el.innerHTML='<p class="hint">No matching plants.</p>'; return; }
-  var favList=all.filter(function(p){ return isFav(p.approval); });
-  var rest=all.filter(function(p){ return !isFav(p.approval); });
-  var html="";
-  if(!filter && favList.length){ html+='<div class="navsec">&#9733; Favourites</div>'+favList.map(plantRowHtml).join("")+'<div class="navsec">All plants</div>'+rest.map(plantRowHtml).join(""); }
-  else { html+=all.map(plantRowHtml).join(""); }
-  el.innerHTML=html;
+  el.innerHTML=all.map(plantRowHtml).join("");
   wirePlantsNav(el, filter);
 }
 
@@ -366,8 +383,9 @@ window.initMap=function(){
   document.getElementById("clearLocalBtn").addEventListener("click", clearLocal);
   document.getElementById("calcBtn").addEventListener("click", calculate);
   document.getElementById("clearBtn").addEventListener("click", clearJourney);
-  document.getElementById("plantsBtn").addEventListener("click", function(){ if(togglePop("plantsPop")){ var q=document.getElementById("plantsSearch"); q.value=""; renderPlantsNav(""); q.focus(); } });
+  document.getElementById("plantsBtn").addEventListener("click", function(){ if(togglePop("plantsPop")){ document.getElementById("plantsSearch").value=""; setPlantsTab("fav"); } });
   document.getElementById("plantsSearch").addEventListener("input", function(){ renderPlantsNav(this.value.trim()); });
+  Array.prototype.forEach.call(document.querySelectorAll("#plantsPop .tab"), function(b){ b.addEventListener("click", function(){ setPlantsTab(b.getAttribute("data-tab")); }); });
   document.getElementById("allBtn").addEventListener("click", function(){ if(togglePop("allPop")) computeAllPlants(); });
   document.getElementById("allCopyBtn").addEventListener("click", function(){ copyToClipboard(allText, this, "Copy list"); });
   document.getElementById("returnHome").addEventListener("change", saveState);
